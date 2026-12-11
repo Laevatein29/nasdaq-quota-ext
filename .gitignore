@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# Archives
+*.zip
+*.tar.gz
+
+# Temp snippets
+toggleterm-gemini-config.lua

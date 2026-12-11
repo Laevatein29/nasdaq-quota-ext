@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>纳指100场外额度监控</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #131b2e;
+      --card-hover: #19243c;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-focus: #38bdf8;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.15);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --rose: #f43f5e;
+      --rose-bg: rgba(244, 63, 94, 0.15);
+      --gray-bg: rgba(148, 163, 184, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 440px;
+      min-height: 520px;
+      max-height: 590px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      padding: 14px;
+      font-size: 13px;
+    }
+
+    /* 滚动条美化 */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
+    /* 顶部导航与品牌栏 */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand img {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.3);
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .version-tag {
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--cyan);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .icon-btn:hover {
+      background: var(--card-hover);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .refresh-btn {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0 12px;
+      height: 30px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+      transition: all 0.2s;
+    }
+    .refresh-btn:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+    .refresh-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .spin {
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* 核心概览统计看板 */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover {
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+    .stat-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+    }
+    .stat-direct::before { background: linear-gradient(90deg, #38bdf8, #818cf8); }
+    .stat-proxy::before { background: linear-gradient(90deg, #10b981, #34d399); }
+    .stat-radar::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+
+    .stat-title {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+    .stat-value {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      line-height: 1.2;
+    }
+    .stat-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* 选项卡切换 Tabs */
+    .tabs-wrapper {
+      background: #0f172a;
+      padding: 3px;
+      border-radius: 8px;
+      display: flex;
+      gap: 4px;
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1;
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--card-bg);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .tab-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+    }
+    .tab-btn.active .tab-badge.highlight {
+      background: var(--amber-bg);
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    /* 搜索与快捷筛选条 */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .search-box {
+      flex: 1;
+      position: relative;
+    }
+    .search-box input {
+      width: 100%;
+      height: 30px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0 10px 0 28px;
+      font-size: 12px;
+      color: #fff;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .search-box input:focus {
+      border-color: var(--cyan);
+    }
+    .search-box svg {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      width: 14px;
+      height: 14px;
+      fill: var(--text-muted);
+    }
+    .filter-pills {
+      display: flex;
+      gap: 4px;
+    }
+    .pill {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .pill:hover {
+      background: var(--card-hover);
+      color: #fff;
+    }
+    .pill.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    /* 卡片列表 */
+    #list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .card-item {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      transition: all 0.15s;
+    }
+    .card-item:hover {
+      background: var(--card-hover);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+    .item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .fund-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .app-tag {
+      font-size: 10px;
+      font-weight: 400;
+      background: rgba(148, 163, 184, 0.15);
+      color: #cbd5e1;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    .quota-badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .quota-badge.open {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .quota-badge.closed {
+      background: var(--gray-bg);
+      color: var(--text-muted);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .quota-badge.direct-editable:hover {
+      background: rgba(16, 185, 129, 0.28);
+      transform: scale(1.02);
+    }
+    .edit-icon {
+      font-size: 11px;
+      opacity: 0.7;
+    }
+
+    .item-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .code-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+      padding: 1px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.15s;
+    }
+    .code-badge:hover {
+      background: rgba(56, 189, 248, 0.22);
+    }
+    .status-text {
+      font-size: 11px;
+    }
+    .status-text.hot {
+      color: var(--amber);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* 公告雷达栏 */
+    .notice-box {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      line-height: 1.4;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .notice-link {
+      color: #93c5fd;
+      text-decoration: none;
+      flex: 1;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .notice-link:hover {
+      color: #bfdbfe;
+      text-decoration: underline;
+    }
+    .notice-date {
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* 空状态与加载中 */
+    .empty-state {
+      text-align: center;
+      padding: 36px 10px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    /* 额度就地快速编辑模态框 */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-content {
+      width: 320px;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+    .modal-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .modal-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+    .quick-presets {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .preset-btn {
+      flex: 1;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 5px 0;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .preset-btn:hover {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .modal-input {
+      width: 100%;
+      height: 36px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0 10px;
+      color: var(--emerald);
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    .modal-input:focus {
+      border-color: var(--emerald);
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .modal-btn {
+      flex: 1;
+      height: 32px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-cancel {
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+    }
+    .btn-cancel:hover { background: rgba(255, 255, 255, 0.15); }
+    .btn-save {
+      background: var(--emerald);
+      color: #042f2e;
+    }
+    .btn-save:hover { background: #34d399; }
+    .btn-reset {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+    }
+
+    /* 设置面板抽屉 */
+    .settings-panel {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #0b1120;
+      display: none;
+      flex-direction: column;
+      padding: 16px;
+      z-index: 40;
+    }
+    .settings-panel.active { display: flex; }
+    .settings-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .settings-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .setting-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .setting-info h4 {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .setting-info p {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    /* Switch 开关 */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #334155;
+      transition: .25s;
+      border-radius: 22px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .25s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: var(--cyan); }
+    input:checked + .slider:before { transform: translateX(18px); }
+
+    /* 浮动 Toast 提示 */
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--border-focus);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部标题与操作栏 -->
+  <header class="header">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="Logo" />
+      <div class="brand-title">
+        纳指100额度监控
+        <span class="version-tag">v2.1</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="settingsBtn" class="icon-btn" title="监控与提醒设置">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <button id="refreshBtn" class="refresh-btn">
+        <svg id="refreshIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <polyline points="1 20 1 14 7 14"></polyline>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+        </svg>
+        <span id="refreshText">刷新</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 概览指标看板 -->
+  <section class="overview-grid">
+    <div class="stat-card stat-direct">
+      <div class="stat-title">直销总额度</div>
+      <div id="overviewDirectTotal" class="stat-value" style="color: var(--cyan);">--</div>
+      <div id="overviewDirectSub" class="stat-desc">8 只官方主力</div>
+    </div>
+    <div class="stat-card stat-proxy">
+      <div class="stat-title">代销可用额度</div>
+      <div id="overviewProxyTotal" class="stat-value" style="color: var(--emerald);">--</div>
+      <div id="overviewProxySub" class="stat-desc">0 只开放申购</div>
+    </div>
+    <div class="stat-card stat-radar">
+      <div class="stat-title">直销雷达动态</div>
+      <div id="overviewRadarStatus" class="stat-value" style="color: var(--amber);">--</div>
+      <div id="overviewRadarSub" class="stat-desc">近7日变动</div>
+    </div>
+  </section>
+
+  <!-- 选项卡切换 -->
+  <nav class="tabs-wrapper">
+    <button id="tabDirect" class="tab-btn active">
+      <span>官方直销雷达</span>
+      <span id="directBadge" class="tab-badge">8</span>
+    </button>
+    <button id="tabProxy" class="tab-btn">
+      <span>第三方代销实时</span>
+      <span id="proxyBadge" class="tab-badge">0开放</span>
+    </button>
+  </nav>
+
+  <!-- 搜索与筛选工具条 -->
+  <div class="filter-bar">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24"><path d="M21.71 20.29l-5.4-5.39A7.9 7.9 0 0 0 18 10a8 8 0 1 0-8 8 7.9 7.9 0 0 0 4.9-1.69l5.39 5.4a1 1 0 0 0 1.42 0 1 1 0 0 0 0-1.42zM4 10a6 6 0 1 1 6 6 6 6 0 0 1-6-6z"/></svg>
+      <input id="searchInput" type="text" placeholder="搜索基金代码 / 名称..." />
+    </div>
+    <div id="proxyFilterPills" class="filter-pills" style="display: none;">
+      <span class="pill active" data-filter="ALL">全部</span>
+      <span class="pill" data-filter="OPEN">仅看开放</span>
+      <span class="pill" data-filter="A">A类</span>
+      <span class="pill" data-filter="C">C类</span>
+    </div>
+    <div id="directFilterPills" class="filter-pills">
+      <span class="pill active" data-filter="ALL">全部</span>
+      <span class="pill" data-filter="RECENT">近7日新变动</span>
+    </div>
+  </div>
+
+  <!-- 主列表容器 -->
+  <main id="list"></main>
+
+  <!-- 直销额度就地快速调整浮层 -->
+  <div id="editModal" class="modal-overlay">
+    <div class="modal-content">
+      <div id="modalFundName" class="modal-title">修改直销额度</div>
+      <div id="modalBaseInfo" class="modal-subtitle">官方默认额度: ¥200</div>
+      <div class="quick-presets">
+        <button class="preset-btn" data-val="0">¥0</button>
+        <button class="preset-btn" data-val="100">¥100</button>
+        <button class="preset-btn" data-val="200">¥200</button>
+        <button class="preset-btn" data-val="500">¥500</button>
+        <button class="preset-btn" data-val="1000">¥1000</button>
+      </div>
+      <input id="modalInput" type="number" class="modal-input" placeholder="输入自定义额度" />
+      <div class="modal-actions">
+        <button id="modalResetBtn" class="modal-btn btn-reset">恢复默认</button>
+        <button id="modalCancelBtn" class="modal-btn btn-cancel">取消</button>
+        <button id="modalSaveBtn" class="modal-btn btn-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置面板抽屉 -->
+  <div id="settingsPanel" class="settings-panel">
+    <div class="settings-header">
+      <div class="settings-title">监控与通知偏好</div>
+      <button id="closeSettingsBtn" class="icon-btn">✕</button>
+    </div>
+    <div class="setting-item">
+      <div class="setting-info">
+        <h4>每日 9:00 额度提醒</h4>
+        <p>开盘前自动提醒代销开放额度与直销新动向</p>
+      </div>
+      <label class="switch">
+        <input id="settingNotify" type="checkbox" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="setting-item">
+      <div class="setting-info">
+        <h4>浏览器角标显示</h4>
+        <p>工具栏图标常驻显示代销开放只数或额度</p>
+      </div>
+      <label class="switch">
+        <input id="settingBadge" type="checkbox" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;">
+      <button id="testNotifyBtn" class="refresh-btn" style="justify-content: center;">发送测试桌面通知</button>
+      <p style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 10px;">
+        数据源直连天天基金官方公开 API · 无后台中转
+      </p>
+    </div>
+  </div>
+
+  <!-- 轻量 Toast 提示 -->
+  <div id="toast" class="toast">
+    <span id="toastText">已复制</span>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
