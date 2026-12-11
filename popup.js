@@ -11,13 +11,36 @@ const overviewProxySub = document.getElementById("overviewProxySub");
 
 const tabDirect = document.getElementById("tabDirect");
 const tabProxy = document.getElementById("tabProxy");
+const tabMarket = document.getElementById("tabMarket");
 const directBadge = document.getElementById("directBadge");
 const proxyBadge = document.getElementById("proxyBadge");
+const marketBadge = document.getElementById("marketBadge");
 
+const filterBar = document.getElementById("filterBar");
 const searchInput = document.getElementById("searchInput");
 const directFilterPills = document.getElementById("directFilterPills");
 const proxyFilterPills = document.getElementById("proxyFilterPills");
 const listEl = document.getElementById("list");
+const marketContainer = document.getElementById("marketContainer");
+
+// 纳指行情视图元素
+const marketStatusPill = document.getElementById("marketStatusPill");
+const marketCurrentPrice = document.getElementById("marketCurrentPrice");
+const marketChangeBadge = document.getElementById("marketChangeBadge");
+const marketOpen = document.getElementById("marketOpen");
+const marketPrevClose = document.getElementById("marketPrevClose");
+const marketHigh = document.getElementById("marketHigh");
+const marketLow = document.getElementById("marketLow");
+const market52Week = document.getElementById("market52Week");
+const marketAmplitude = document.getElementById("marketAmplitude");
+const marketTime = document.getElementById("marketTime");
+
+const btnPeriod30 = document.getElementById("btnPeriod30");
+const btnPeriod60 = document.getElementById("btnPeriod60");
+const chartRangeText = document.getElementById("chartRangeText");
+const chartSvgWrap = document.getElementById("chartSvgWrap");
+const chartTooltip = document.getElementById("chartTooltip");
+const trendSvg = document.getElementById("trendSvg");
 
 const refreshBtn = document.getElementById("refreshBtn");
 const refreshIcon = document.getElementById("refreshIcon");
@@ -42,12 +65,17 @@ const toast = document.getElementById("toast");
 const toastText = document.getElementById("toastText");
 
 // 运行态状态
-let currentTab = "DIRECT"; // "DIRECT" | "PROXY"
+let currentTab = "DIRECT"; // "DIRECT" | "PROXY" | "MARKET"
 let cachedData = null;
 let customQuotas = {};
 let searchKeyword = "";
 let directFilter = "ALL"; // "ALL" | "RECENT"
 let proxyFilter = "ALL"; // "ALL" | "OPEN" | "A" | "C"
+
+// 行情相关状态
+let marketQuote = null;
+let klineData = [];
+let chartDaysCount = 30;
 let activeEditingItem = null;
 let toastTimer = null;
 
@@ -401,6 +429,10 @@ tabDirect.onclick = () => {
   currentTab = "DIRECT";
   tabDirect.classList.add("active");
   tabProxy.classList.remove("active");
+  tabMarket.classList.remove("active");
+  listEl.style.display = "flex";
+  filterBar.style.display = "flex";
+  marketContainer.style.display = "none";
   render();
 };
 
@@ -409,8 +441,261 @@ tabProxy.onclick = () => {
   currentTab = "PROXY";
   tabProxy.classList.add("active");
   tabDirect.classList.remove("active");
+  tabMarket.classList.remove("active");
+  listEl.style.display = "flex";
+  filterBar.style.display = "flex";
+  marketContainer.style.display = "none";
   render();
 };
+
+tabMarket.onclick = () => {
+  if (currentTab === "MARKET") return;
+  currentTab = "MARKET";
+  tabMarket.classList.add("active");
+  tabDirect.classList.remove("active");
+  tabProxy.classList.remove("active");
+  listEl.style.display = "none";
+  filterBar.style.display = "none";
+  marketContainer.style.display = "flex";
+  if (!marketQuote) {
+    fetchMarketData();
+  } else {
+    renderMarketView();
+  }
+};
+
+// 周期切换（近30日 / 近60日）
+btnPeriod30.onclick = () => {
+  if (chartDaysCount === 30) return;
+  chartDaysCount = 30;
+  btnPeriod30.classList.add("active");
+  btnPeriod60.classList.remove("active");
+  chartRangeText.textContent = "(近30个交易日)";
+  drawTrendSvg();
+};
+
+btnPeriod60.onclick = () => {
+  if (chartDaysCount === 60) return;
+  chartDaysCount = 60;
+  btnPeriod60.classList.add("active");
+  btnPeriod30.classList.remove("active");
+  chartRangeText.textContent = "(近60个交易日)";
+  drawTrendSvg();
+};
+
+// 获取纳指100实时行情与历史K线
+async function fetchMarketData() {
+  try {
+    const quoteUrl = "https://qt.gtimg.cn/q=us.NDX";
+    const klineUrl = "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?_var=kline_day&param=us.NDX,day,,,60,qfq";
+
+    const [quoteBuf, klineRaw] = await Promise.all([
+      fetch(quoteUrl).then(r => r.arrayBuffer()),
+      fetch(klineUrl).then(r => r.text())
+    ]);
+
+    // 使用 GBK 解码腾讯财经返回内容
+    const quoteText = new TextDecoder("gbk").decode(quoteBuf);
+    const parts = (quoteText.split('"')[1] || "").split("~");
+    if (parts.length > 34) {
+      marketQuote = {
+        name: parts[1] || "纳斯达克100",
+        code: parts[2] || ".NDX",
+        price: Number(parts[3]) || 0,
+        prevClose: Number(parts[4]) || 0,
+        open: Number(parts[5]) || 0,
+        time: parts[30] || "-",
+        change: Number(parts[31]) || 0,
+        changeRate: Number(parts[32]) || 0,
+        high: Number(parts[33]) || 0,
+        low: Number(parts[34]) || 0,
+        amplitude: parts[43] ? `${parts[43]}%` : "-",
+        high52: parts[48] || "-",
+        low52: parts[49] || "-"
+      };
+    }
+
+    // 解析日 K 线数据
+    const klineJsonStr = klineRaw.replace(/^kline_day=/, "");
+    const klineObj = JSON.parse(klineJsonStr);
+    const dayArr = klineObj.data?.["us.NDX"]?.day || [];
+    klineData = dayArr.map(d => ({
+      date: d[0],
+      open: Number(d[1]),
+      close: Number(d[2]),
+      high: Number(d[3]),
+      low: Number(d[4]),
+      volume: Number(d[5])
+    }));
+
+    if (currentTab === "MARKET") {
+      renderMarketView();
+    }
+  } catch (err) {
+    console.error("获取纳指行情失败:", err);
+  }
+}
+
+// 渲染纳指行情面板
+function renderMarketView() {
+  if (!marketQuote) {
+    marketCurrentPrice.textContent = "加载中...";
+    return;
+  }
+
+  const q = marketQuote;
+  const isUp = q.change >= 0;
+  const sign = isUp ? "+" : "";
+
+  marketCurrentPrice.textContent = q.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  marketCurrentPrice.className = `market-price ${isUp ? "market-up" : "market-down"}`;
+
+  marketChangeBadge.textContent = `${sign}${q.change.toFixed(2)} (${sign}${q.changeRate.toFixed(2)}%)`;
+  marketChangeBadge.className = `market-change-badge ${isUp ? "market-up-badge" : "market-down-badge"}`;
+
+  marketOpen.textContent = q.open.toFixed(2);
+  marketPrevClose.textContent = q.prevClose.toFixed(2);
+  marketHigh.textContent = q.high.toFixed(2);
+  marketLow.textContent = q.low.toFixed(2);
+  market52Week.textContent = `${q.low52} ~ ${q.high52}`;
+  marketAmplitude.textContent = q.amplitude;
+  marketTime.textContent = q.time.slice(5, 16);
+
+  // 交易状态判定（美东冬令时 UTC 14:30 - 21:00 周一至周五）
+  const now = new Date();
+  const utcHours = now.getUTCHours();
+  const isUsTrading = (utcHours >= 14 && utcHours < 21) && now.getUTCDay() >= 1 && now.getUTCDay() <= 5;
+
+  if (isUsTrading) {
+    marketStatusPill.innerHTML = `● 美股交易中`;
+    marketStatusPill.className = "market-status-pill trading";
+  } else {
+    marketStatusPill.innerHTML = `● 已收盘`;
+    marketStatusPill.className = "market-status-pill";
+  }
+
+  drawTrendSvg();
+}
+
+// 绘制平滑贝塞尔 SVG 走势图表
+function drawTrendSvg() {
+  if (!klineData || klineData.length === 0) {
+    trendSvg.innerHTML = `<text x="206" y="75" text-anchor="middle" fill="#64748b" font-size="12">暂无走势数据</text>`;
+    return;
+  }
+
+  const sliceData = klineData.slice(-chartDaysCount);
+  const closes = sliceData.map(d => d.close);
+  const minVal = Math.min(...closes);
+  const maxVal = Math.max(...closes);
+  const valRange = maxVal - minVal || 1;
+
+  const w = 412;
+  const h = 150;
+  const padTop = 18;
+  const padBottom = 22;
+  const padLeft = 8;
+  const padRight = 8;
+  const chartW = w - padLeft - padRight;
+  const chartH = h - padTop - padBottom;
+
+  const n = sliceData.length;
+  const pts = sliceData.map((d, i) => {
+    const x = padLeft + (i / (n - 1)) * chartW;
+    const y = padTop + (1 - (d.close - minVal) / valRange) * chartH;
+    return { x, y, data: d };
+  });
+
+  const firstClose = sliceData[0].close;
+  const lastClose = sliceData[n - 1].close;
+  const isPeriodUp = lastClose >= firstClose;
+  const strokeColor = isPeriodUp ? "#10b981" : "#f43f5e";
+  const stopColor = isPeriodUp ? "#10b981" : "#f43f5e";
+
+  let linePath = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const cpX1 = prev.x + (curr.x - prev.x) / 2;
+    const cpX2 = cpX1;
+    linePath += ` C ${cpX1} ${prev.y}, ${cpX2} ${curr.y}, ${curr.x} ${curr.y}`;
+  }
+
+  const areaBottomY = h - padBottom;
+  const areaPath = `${linePath} L ${pts[n - 1].x} ${areaBottomY} L ${pts[0].x} ${areaBottomY} Z`;
+
+  const maxLineY = pts.find(p => p.data.close === maxVal)?.y || padTop;
+  const minLineY = pts.find(p => p.data.close === minVal)?.y || (h - padBottom);
+
+  trendSvg.innerHTML = `
+    <defs>
+      <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${stopColor}" stop-opacity="0.32" />
+        <stop offset="100%" stop-color="${stopColor}" stop-opacity="0.0" />
+      </linearGradient>
+    </defs>
+
+    <!-- 极值水平参考线 -->
+    <line x1="${padLeft}" y1="${maxLineY}" x2="${w - padRight}" y2="${maxLineY}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
+    <text x="${padLeft}" y="${maxLineY - 4}" fill="#94a3b8" font-size="9" font-family="monospace">最高: ${maxVal.toFixed(2)}</text>
+
+    <line x1="${padLeft}" y1="${minLineY}" x2="${w - padRight}" y2="${minLineY}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
+    <text x="${padLeft}" y="${minLineY + 11}" fill="#94a3b8" font-size="9" font-family="monospace">最低: ${minVal.toFixed(2)}</text>
+
+    <!-- 面积填充与折线 -->
+    <path d="${areaPath}" fill="url(#trendGrad)" />
+    <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" />
+
+    <!-- 底部首尾日期 -->
+    <text x="${padLeft}" y="${h - 5}" fill="#64748b" font-size="9">${sliceData[0].date}</text>
+    <text x="${w - padRight}" y="${h - 5}" text-anchor="end" fill="#64748b" font-size="9">${sliceData[n - 1].date}</text>
+
+    <!-- 十字准星与数据点 -->
+    <line id="hoverLine" x1="0" y1="${padTop}" x2="0" y2="${areaBottomY}" stroke="rgba(255,255,255,0.4)" stroke-dasharray="2,2" style="display:none;" />
+    <circle id="hoverDot" cx="0" cy="0" r="4" fill="${strokeColor}" stroke="#fff" stroke-width="1.5" style="display:none;" />
+  `;
+
+  const hoverLine = document.getElementById("hoverLine");
+  const hoverDot = document.getElementById("hoverDot");
+
+  trendSvg.onmousemove = (e) => {
+    const rect = trendSvg.getBoundingClientRect();
+    const mouseX = ((e.clientX - rect.left) / rect.width) * w;
+
+    let closestPt = pts[0];
+    let minDist = 9999;
+    for (const pt of pts) {
+      const d = Math.abs(pt.x - mouseX);
+      if (d < minDist) {
+        minDist = d;
+        closestPt = pt;
+      }
+    }
+
+    if (closestPt && hoverLine && hoverDot && chartTooltip) {
+      hoverLine.setAttribute("x1", closestPt.x);
+      hoverLine.setAttribute("x2", closestPt.x);
+      hoverLine.style.display = "block";
+
+      hoverDot.setAttribute("cx", closestPt.x);
+      hoverDot.setAttribute("cy", closestPt.y);
+      hoverDot.style.display = "block";
+
+      const diff = closestPt.data.close - closestPt.data.open;
+      const pct = (diff / closestPt.data.open) * 100;
+      const s = diff >= 0 ? "+" : "";
+
+      chartTooltip.style.display = "block";
+      chartTooltip.innerHTML = `<b>${closestPt.data.date}</b>: ${closestPt.data.close.toFixed(2)} (<span style="color:${diff >= 0 ? '#10b981' : '#f43f5e'}">${s}${pct.toFixed(2)}%</span>)`;
+    }
+  };
+
+  trendSvg.onmouseleave = () => {
+    if (hoverLine) hoverLine.style.display = "none";
+    if (hoverDot) hoverDot.style.display = "none";
+    if (chartTooltip) chartTooltip.style.display = "none";
+  };
+}
 
 // 搜索栏输入
 searchInput.oninput = (e) => {
@@ -487,15 +772,29 @@ function setRefreshing(isRefreshing) {
 
 refreshBtn.onclick = () => {
   setRefreshing(true);
-  chrome.runtime.sendMessage({ type: "REFRESH_NOW" }, (res) => {
+
+  const pQuota = new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "REFRESH_NOW" }, (res) => {
+      if (res?.ok) {
+        cachedData = res.data;
+        render();
+      }
+      resolve(res);
+    });
+  });
+
+  const pMarket = fetchMarketData();
+
+  Promise.all([pQuota, pMarket]).then(([res]) => {
     setRefreshing(false);
     if (res?.ok) {
-      cachedData = res.data;
-      showToast("✓ 额度与公告数据已更新");
-      render();
+      showToast("✓ 额度与行情走势均已更新");
     } else {
-      showToast(`抓取失败: ${res?.error || "网络波动"}`);
+      showToast("✓ 行情走势已刷新");
     }
+  }).catch(() => {
+    setRefreshing(false);
+    showToast("刷新完成");
   });
 };
 
@@ -508,6 +807,9 @@ chrome.storage.local.get(["quotaData", "customQuotas", "settings"], (res) => {
     settingBadge.checked = res.settings.enableBadge !== false;
   }
   render();
+
+  // 静默预加载纳指行情走势
+  fetchMarketData();
 
   // 若无缓存或缓存超过 2 小时，自动静默刷新一次
   if (!cachedData || (cachedData.updatedTimestamp && Date.now() - cachedData.updatedTimestamp > 2 * 3600 * 1000)) {

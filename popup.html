@@ -618,6 +618,140 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+
+    /* 纳指行情视图样式 */
+    .market-hero-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .market-hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .market-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .market-status-pill {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.15);
+      color: #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .market-status-pill.trading {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+    }
+    .market-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .market-price {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .market-change-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+    .market-up { color: #10b981; }
+    .market-up-badge { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .market-down { color: #f43f5e; }
+    .market-down-badge { background: rgba(244, 63, 94, 0.15); color: #f43f5e; border: 1px solid rgba(244, 63, 94, 0.3); }
+
+    .market-grid-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .market-stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .market-stat-label {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .market-stat-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* 走势图表卡片 */
+    .market-chart-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      position: relative;
+    }
+    .market-chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .chart-controls {
+      display: flex;
+      gap: 4px;
+    }
+    .chart-svg-wrap {
+      position: relative;
+      width: 100%;
+      height: 150px;
+    }
+    .chart-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .chart-tooltip {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: #f1f5f9;
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+    }
+    .market-notice-box {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #93c5fd;
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
@@ -678,10 +812,14 @@
       <span>第三方代销实时</span>
       <span id="proxyBadge" class="tab-badge">0开放</span>
     </button>
+    <button id="tabMarket" class="tab-btn">
+      <span>纳指100走势</span>
+      <span id="marketBadge" class="tab-badge" style="color: var(--cyan);">.NDX</span>
+    </button>
   </nav>
 
   <!-- 搜索与筛选工具条 -->
-  <div class="filter-bar">
+  <div id="filterBar" class="filter-bar">
     <div class="search-box">
       <svg viewBox="0 0 24 24"><path d="M21.71 20.29l-5.4-5.39A7.9 7.9 0 0 0 18 10a8 8 0 1 0-8 8 7.9 7.9 0 0 0 4.9-1.69l5.39 5.4a1 1 0 0 0 1.42 0 1 1 0 0 0 0-1.42zM4 10a6 6 0 1 1 6 6 6 6 0 0 1-6-6z"/></svg>
       <input id="searchInput" type="text" placeholder="搜索基金代码 / 名称..." />
@@ -700,6 +838,83 @@
 
   <!-- 主列表容器 -->
   <main id="list"></main>
+
+  <!-- 纳指100独立行情容器 -->
+  <div id="marketContainer" style="display: none; flex-direction: column; gap: 8px;">
+    <!-- 实时大盘核心指标卡片 -->
+    <div class="market-hero-card">
+      <div class="market-hero-top">
+        <div class="market-title">
+          <span>🇺🇸 纳斯达克 100 指数</span>
+          <span style="font-family: monospace; font-size: 10px; color: var(--cyan); background: rgba(56,189,248,0.12); padding: 1px 5px; border-radius: 3px;">.NDX</span>
+        </div>
+        <div id="marketStatusPill" class="market-status-pill">● 市场状态获取中</div>
+      </div>
+
+      <div class="market-price-row">
+        <div id="marketCurrentPrice" class="market-price">--</div>
+        <div id="marketChangeBadge" class="market-change-badge">--</div>
+      </div>
+
+      <div class="market-grid-stats">
+        <div class="market-stat-item">
+          <span class="market-stat-label">今开</span>
+          <span id="marketOpen" class="market-stat-val">--</span>
+        </div>
+        <div class="market-stat-item">
+          <span class="market-stat-label">昨收</span>
+          <span id="marketPrevClose" class="market-stat-val">--</span>
+        </div>
+        <div class="market-stat-item">
+          <span class="market-stat-label">最高</span>
+          <span id="marketHigh" class="market-stat-val">--</span>
+        </div>
+        <div class="market-stat-item">
+          <span class="market-stat-label">最低</span>
+          <span id="marketLow" class="market-stat-val">--</span>
+        </div>
+      </div>
+
+      <div class="market-grid-stats" style="margin-top: 6px; padding-top: 6px;">
+        <div class="market-stat-item" style="grid-column: span 2;">
+          <span class="market-stat-label">52周波动区间</span>
+          <span id="market52Week" class="market-stat-val">--</span>
+        </div>
+        <div class="market-stat-item">
+          <span class="market-stat-label">日振幅</span>
+          <span id="marketAmplitude" class="market-stat-val">--</span>
+        </div>
+        <div class="market-stat-item">
+          <span class="market-stat-label">行情时间</span>
+          <span id="marketTime" class="market-stat-val" style="font-size: 9px; color: var(--text-muted);">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 走势图表卡片 -->
+    <div class="market-chart-card">
+      <div class="market-chart-header">
+        <div style="font-size: 12px; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 6px;">
+          <span>走势图表</span>
+          <span id="chartRangeText" style="font-size: 10px; color: var(--text-muted); font-weight: 400;">(近30个交易日)</span>
+        </div>
+        <div class="chart-controls">
+          <button id="btnPeriod30" class="pill active" style="font-size: 10px; padding: 2px 7px;">近30日</button>
+          <button id="btnPeriod60" class="pill" style="font-size: 10px; padding: 2px 7px;">近60日</button>
+        </div>
+      </div>
+
+      <div class="chart-svg-wrap" id="chartSvgWrap">
+        <div id="chartTooltip" class="chart-tooltip"></div>
+        <svg id="trendSvg" viewBox="0 0 412 150" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <!-- QDII 关联提示 -->
+    <div class="market-notice-box">
+      💡 <b>场外 QDII 联动说明：</b>纳指 QDII 基金净值在美股收盘后计算（T+1 日晚更新）。夜间美股大跌时可关注次日额度趁低吸纳；大涨时各渠道额度往往迅速售罄。
+    </div>
+  </div>
 
   <!-- 直销额度就地快速调整浮层 -->
   <div id="editModal" class="modal-overlay">
