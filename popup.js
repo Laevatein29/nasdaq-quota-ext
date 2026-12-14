@@ -491,57 +491,20 @@ btnPeriod60.onclick = () => {
   drawTrendSvg();
 };
 
-// 获取纳指100实时行情与历史K线
+// 获取纳指100实时行情与历史K线（通过后台 Service Worker 代理拉取与缓存，彻底规避前台跨域与网络中断异常）
 async function fetchMarketData() {
-  try {
-    const quoteUrl = "https://qt.gtimg.cn/q=us.NDX";
-    const klineUrl = "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?_var=kline_day&param=us.NDX,day,,,60,qfq";
-
-    const [quoteBuf, klineRaw] = await Promise.all([
-      fetch(quoteUrl).then(r => r.arrayBuffer()),
-      fetch(klineUrl).then(r => r.text())
-    ]);
-
-    // 使用 GBK 解码腾讯财经返回内容
-    const quoteText = new TextDecoder("gbk").decode(quoteBuf);
-    const parts = (quoteText.split('"')[1] || "").split("~");
-    if (parts.length > 34) {
-      marketQuote = {
-        name: parts[1] || "纳斯达克100",
-        code: parts[2] || ".NDX",
-        price: Number(parts[3]) || 0,
-        prevClose: Number(parts[4]) || 0,
-        open: Number(parts[5]) || 0,
-        time: parts[30] || "-",
-        change: Number(parts[31]) || 0,
-        changeRate: Number(parts[32]) || 0,
-        high: Number(parts[33]) || 0,
-        low: Number(parts[34]) || 0,
-        amplitude: parts[43] ? `${parts[43]}%` : "-",
-        high52: parts[48] || "-",
-        low52: parts[49] || "-"
-      };
-    }
-
-    // 解析日 K 线数据
-    const klineJsonStr = klineRaw.replace(/^kline_day=/, "");
-    const klineObj = JSON.parse(klineJsonStr);
-    const dayArr = klineObj.data?.["us.NDX"]?.day || [];
-    klineData = dayArr.map(d => ({
-      date: d[0],
-      open: Number(d[1]),
-      close: Number(d[2]),
-      high: Number(d[3]),
-      low: Number(d[4]),
-      volume: Number(d[5])
-    }));
-
-    if (currentTab === "MARKET") {
-      renderMarketView();
-    }
-  } catch (err) {
-    console.error("获取纳指行情失败:", err);
-  }
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "REFRESH_MARKET" }, (res) => {
+      if (res?.ok && res.data) {
+        marketQuote = res.data.quote;
+        klineData = res.data.kline || [];
+        if (currentTab === "MARKET") {
+          renderMarketView();
+        }
+      }
+      resolve(res);
+    });
+  });
 }
 
 // 渲染纳指行情面板
@@ -795,11 +758,7 @@ refreshBtn.onclick = () => {
 
   Promise.all([pQuota, pMarket]).then(([res]) => {
     setRefreshing(false);
-    if (res?.ok) {
-      showToast("✓ 额度与行情走势均已更新");
-    } else {
-      showToast("✓ 行情走势已刷新");
-    }
+    showToast("额度与行情已更新");
   }).catch(() => {
     setRefreshing(false);
     showToast("刷新完成");
@@ -807,9 +766,13 @@ refreshBtn.onclick = () => {
 };
 
 // 初始化载入
-chrome.storage.local.get(["quotaData", "customQuotas", "settings"], (res) => {
+chrome.storage.local.get(["quotaData", "customQuotas", "settings", "marketData"], (res) => {
   cachedData = res.quotaData || null;
   customQuotas = res.customQuotas || {};
+  if (res.marketData) {
+    marketQuote = res.marketData.quote || null;
+    klineData = res.marketData.kline || [];
+  }
   if (res.settings) {
     settingNotify.checked = res.settings.enableNotification !== false;
     settingBadge.checked = res.settings.enableBadge !== false;

@@ -6,9 +6,10 @@
 const DIRECT_LIST = [
   { code: "021000", noticeCode: "016452", name: "南方纳指100 I(直销)", baseQuota: 200, appName: "南方基金App" },
   { code: "021778", noticeCode: "270042", name: "广发纳指100 F(直销)", baseQuota: 200, appName: "广发基金App" },
-  { code: "019441", noticeCode: "019441", name: "万家纳指100 A/C(直销)", baseQuota: 200, appName: "万家基金App" },
-  { code: "539001", noticeCode: "539001", name: "建信纳指100 A/C(直销)", baseQuota: 100, appName: "建信基金App" },
+  { code: "539001", noticeCode: "539001", name: "建信纳指100 A/C(直销)", baseQuota: 110, appName: "建信基金App" },
   { code: "000834", noticeCode: "000834", name: "大成纳指100 A/C(直销)", baseQuota: 100, appName: "大成基金App" },
+  { code: "018043", noticeCode: "018043", name: "天弘纳指100 A/C(直销)", baseQuota: 100, appName: "天弘基金App" },
+  { code: "019441", noticeCode: "019441", name: "万家纳指100 A/C(直销)", baseQuota: 200, appName: "万家基金App" },
   { code: "040046", noticeCode: "040046", name: "华安纳指100 A(直销)", baseQuota: 100, appName: "华安基金App" },
   { code: "003722", noticeCode: "003722", name: "易方达纳指100 A(直销)", baseQuota: 100, appName: "易方达App" },
   { code: "001630", noticeCode: "001630", name: "嘉实纳指100 A(直销)", baseQuota: 100, appName: "嘉实理财App" }
@@ -22,6 +23,8 @@ const PROXY_LIST = [
   { code: "016453", name: "南方纳指100 C" },
   { code: "019736", name: "宝盈纳指100 A" },
   { code: "019737", name: "宝盈纳指100 C" },
+  { code: "160213", name: "国泰纳指100 A" },
+  { code: "016204", name: "国泰纳指100 C" },
   { code: "019441", name: "万家纳指100 A" },
   { code: "019442", name: "万家纳指100 C" },
   { code: "270042", name: "广发纳指100 A" },
@@ -158,23 +161,12 @@ async function fetchDirectNotice(item) {
       }
     }
 
-    // 解析实时限额：如果天天基金接口明确给出了 MAXSG，优先采用官方实时限额（例如万家为 5 元）
-    let realtimeQuota = item.baseQuota;
-    const rateData = rateRes.Datas || {};
-    if (rateData.SGZT && rateData.SGZT.includes("暂停")) {
-      realtimeQuota = 0;
-    } else if (rateData.MAXSG && !isNaN(Number(rateData.MAXSG))) {
-      const parsedMax = Number(rateData.MAXSG);
-      if (parsedMax > 0 && parsedMax < 1000000) {
-        realtimeQuota = parsedMax;
-      }
-    }
+    const baseQuota = item.baseQuota;
 
     if (!hit) {
       return {
         ...item,
-        baseQuota: realtimeQuota,
-        realtimeQuota,
+        baseQuota,
         latestTitle: "近期无限购调整公告",
         publishDate: "-",
         daysAgoText: "-",
@@ -195,8 +187,7 @@ async function fetchDirectNotice(item) {
 
     return {
       ...item,
-      baseQuota: realtimeQuota,
-      realtimeQuota,
+      baseQuota,
       latestTitle: hit.TITLE,
       publishDate: pubDate,
       daysAgoText: formatDaysAgo(pubDate),
@@ -294,14 +285,72 @@ async function updateBadge(openCount, proxyTotal, recentDirectCount, unlimitedCo
   }
 }
 
+// 获取纳指100实时行情与历史K线
+async function fetchMarketData() {
+  try {
+    const quoteUrl = "https://qt.gtimg.cn/q=us.NDX";
+    const klineUrl = "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?_var=kline_day&param=us.NDX,day,,,60,qfq";
+
+    const [quoteBuf, klineRaw] = await Promise.all([
+      fetchWithTimeout(quoteUrl).then(r => r.arrayBuffer()),
+      fetchWithTimeout(klineUrl).then(r => r.text())
+    ]);
+
+    const quoteText = new TextDecoder("gbk").decode(quoteBuf);
+    const parts = (quoteText.split('"')[1] || "").split("~");
+    let quote = null;
+    if (parts.length > 34) {
+      quote = {
+        name: parts[1] || "纳斯达克100",
+        code: parts[2] || ".NDX",
+        price: Number(parts[3]) || 0,
+        prevClose: Number(parts[4]) || 0,
+        open: Number(parts[5]) || 0,
+        time: parts[30] || "-",
+        change: Number(parts[31]) || 0,
+        changeRate: Number(parts[32]) || 0,
+        high: Number(parts[33]) || 0,
+        low: Number(parts[34]) || 0,
+        amplitude: parts[43] ? `${parts[43]}%` : "-",
+        high52: parts[48] || "-",
+        low52: parts[49] || "-"
+      };
+    }
+
+    const klineJsonStr = klineRaw.replace(/^kline_day=/, "");
+    const klineObj = JSON.parse(klineJsonStr);
+    const dayArr = klineObj.data?.["us.NDX"]?.day || [];
+    const kline = dayArr.map(d => ({
+      date: d[0],
+      open: Number(d[1]),
+      close: Number(d[2]),
+      high: Number(d[3]),
+      low: Number(d[4]),
+      volume: Number(d[5])
+    }));
+
+    const marketPayload = {
+      quote,
+      kline,
+      updatedAt: Date.now()
+    };
+    await chrome.storage.local.set({ marketData: marketPayload });
+    return marketPayload;
+  } catch (err) {
+    console.warn("fetchMarketData in background failed:", err);
+    return null;
+  }
+}
+
 // 核心抓取与更新调度
 async function fetchAndNotify(shouldNotify = true) {
   await initRefererRule();
 
-  // 并发抓取：直销列表（并发 3）、代销列表（并发 4）
+  // 并发抓取：直销列表（并发 3）、代销列表（并发 4）、纳指行情
   const [directResults, proxyResults] = await Promise.all([
     mapConcurrent(DIRECT_LIST, 3, fetchDirectNotice),
-    mapConcurrent(PROXY_LIST, 4, fetchOneProxy)
+    mapConcurrent(PROXY_LIST, 4, fetchOneProxy),
+    fetchMarketData()
   ]);
 
   const directList = directResults.filter(Boolean);
@@ -445,6 +494,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     fetchAndNotify(false)
       .then((data) => sendResponse({ ok: true, data }))
       .catch((err) => sendResponse({ ok: false, error: err.message || "请求失败" }));
+    return true;
+  }
+  if (msg.type === "REFRESH_MARKET") {
+    fetchMarketData()
+      .then((data) => sendResponse({ ok: true, data }))
+      .catch((err) => sendResponse({ ok: false, error: err.message || "行情获取失败" }));
     return true;
   }
   if (msg.type === "TEST_NOTIFY") {

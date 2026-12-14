@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "纳指100场外额度监控（直连版）",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "直连天天基金与实时行情接口，监控纳指100场外QDII限额、直销公告雷达与纳指走势",
   "permissions": [
     "alarms",
@@ -11,10 +11,10 @@
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
-    "https://fundmobapi.eastmoney.com/*",
-    "https://api.fund.eastmoney.com/*",
-    "https://*.eastmoney.com/*",
-    "https://*.gtimg.cn/*"
+    "*://fundmobapi.eastmoney.com/*",
+    "*://api.fund.eastmoney.com/*",
+    "*://*.eastmoney.com/*",
+    "*://*.gtimg.cn/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
