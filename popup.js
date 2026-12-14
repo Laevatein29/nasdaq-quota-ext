@@ -5,6 +5,8 @@
 // DOM 元素引用
 const overviewDirectTotal = document.getElementById("overviewDirectTotal");
 const overviewProxyTotal = document.getElementById("overviewProxyTotal");
+const overviewOpenCount = document.getElementById("overviewOpenCount");
+const overviewOpenSub = document.getElementById("overviewOpenSub");
 const overviewRadarStatus = document.getElementById("overviewRadarStatus");
 const overviewRadarSub = document.getElementById("overviewRadarSub");
 const overviewProxySub = document.getElementById("overviewProxySub");
@@ -93,7 +95,7 @@ function showToast(msg) {
 async function copyToClipboard(text, label = "") {
   try {
     await navigator.clipboard.writeText(text);
-    showToast(`✓ 已复制 ${label || text}`);
+    showToast(`已复制 ${label || text}`);
   } catch (err) {
     const input = document.createElement("input");
     input.value = text;
@@ -101,7 +103,7 @@ async function copyToClipboard(text, label = "") {
     input.select();
     document.execCommand("copy");
     document.body.removeChild(input);
-    showToast(`✓ 已复制 ${label || text}`);
+    showToast(`已复制 ${label || text}`);
   }
 }
 
@@ -117,6 +119,7 @@ function renderOverview() {
     overviewDirectTotal.textContent = "--";
     overviewProxyTotal.textContent = "--";
     overviewRadarStatus.textContent = "--";
+    if (overviewOpenCount) overviewOpenCount.textContent = "--";
     return;
   }
 
@@ -132,23 +135,28 @@ function renderOverview() {
 
   overviewDirectTotal.textContent = `¥${directTotal}`;
   overviewProxyTotal.textContent = `¥${proxyTotal}`;
-  overviewProxySub.textContent = `${openLimited.length}只限额 · ${openUnlimited.length}只不限额`;
+  overviewProxySub.textContent = `${openLimited.length} 只限额渠道`;
+
+  if (overviewOpenCount) {
+    overviewOpenCount.textContent = `${totalOpenCount} 只`;
+    overviewOpenSub.textContent = `包含 ${openUnlimited.length} 只不限额`;
+  }
 
   if (recentDirect.length > 0) {
     overviewRadarStatus.textContent = `${recentDirect.length} 只变动`;
-    overviewRadarStatus.style.color = "var(--amber)";
-    overviewRadarSub.textContent = "7日内有新公告 ⚡️";
-    directBadge.textContent = `${recentDirect.length} 新`;
-    directBadge.classList.add("highlight");
+    overviewRadarStatus.style.color = "var(--warning)";
+    overviewRadarSub.textContent = "7日内有新公告";
+    directBadge.textContent = `${recentDirect.length} 变动`;
+    directBadge.className = "segment-badge alert";
   } else {
     overviewRadarStatus.textContent = "平稳";
-    overviewRadarStatus.style.color = "var(--emerald)";
-    overviewRadarSub.textContent = "近7日无限购调整";
+    overviewRadarStatus.style.color = "var(--text-primary)";
+    overviewRadarSub.textContent = "近期无调整";
     directBadge.textContent = `${directList.length}`;
-    directBadge.classList.remove("highlight");
+    directBadge.className = "segment-badge";
   }
 
-  proxyBadge.textContent = totalOpenCount > 0 ? `${totalOpenCount} 开放` : "0 开放";
+  proxyBadge.textContent = `${totalOpenCount} 开放`;
 }
 
 // 渲染直销列表项
@@ -178,7 +186,6 @@ function renderDirectList(directList) {
   listEl.innerHTML = list.map(item => {
     const quota = getDirectQuota(item);
     const isCustom = customQuotas[item.code] !== undefined && customQuotas[item.code] !== item.baseQuota;
-    const hotClass = item.isRecent ? "hot" : "";
     const noticeUrl = item.noticeUrl || `https://fund.eastmoney.com/${item.code}.html`;
     const hasNoticeConflict = item.isRecent && isCustom;
 
@@ -187,27 +194,28 @@ function renderDirectList(directList) {
         <div class="item-header">
           <div class="fund-name">
             <span>${item.name}</span>
-            ${item.appName ? `<span class="app-tag">${item.appName}</span>` : ""}
+            ${item.appName ? `<span class="company-tag">${item.appName}</span>` : ""}
           </div>
-          <div class="quota-badge open direct-editable" data-edit-code="${item.code}" title="点击修改或恢复默认">
+          <div class="quota-badge open direct-editable" data-edit-code="${item.code}" title="点击调整额度">
             <span>¥${quota} /日</span>
-            <span class="edit-icon">${isCustom ? "✎(自定锁定)" : "✎"}</span>
+            ${isCustom ? `<span class="edit-hint">(自定)</span>` : ""}
           </div>
         </div>
 
         <div class="item-meta">
-          <span class="code-badge" data-copy-code="${item.code}" title="点击复制代码">
-            #${item.code} 📋
+          <span class="code-btn" data-copy-code="${item.code}" title="点击复制代码">
+            <code>${item.code}</code>
           </span>
-          <span class="status-text ${hotClass}">
-            ${item.isRecent ? `⚡️ ${item.daysAgoText || "近期"}新公告` : (item.publishDate !== "-" ? item.publishDate : "近期无调整")}
+          <span class="status-text ${item.isRecent ? 'alert' : ''}">
+            <span class="dot-indicator ${item.isRecent ? 'active' : ''}"></span>
+            <span>${item.isRecent ? `${item.daysAgoText || "近期"}新公告` : (item.publishDate !== "-" ? item.publishDate : "近期无调整")}</span>
           </span>
         </div>
 
         ${hasNoticeConflict ? `
-          <div style="margin-top: 6px; padding: 4px 8px; background: rgba(245, 158, 11, 0.15); border: 1px dashed rgba(245, 158, 11, 0.4); border-radius: 4px; font-size: 11px; color: #fcd34d; display: flex; justify-content: space-between; align-items: center;">
-            <span>⚠️ 官方最新实时限额为 ¥${item.baseQuota}，当前仍为您手动锁定的 ¥${quota}</span>
-            <button class="pill active btn-sync-direct" data-sync-code="${item.code}" style="padding: 2px 8px; font-size: 10px; cursor: pointer;">一键同步 ¥${item.baseQuota}</button>
+          <div style="margin-top: 6px; padding: 4px 8px; background: var(--warning-dim); border: 1px dashed rgba(245, 158, 11, 0.35); border-radius: 4px; font-size: 11px; color: var(--warning); display: flex; justify-content: space-between; align-items: center;">
+            <span>官方最新限额为 ¥${item.baseQuota}（当前仍为你锁定的 ¥${quota}）</span>
+            <button class="pill active btn-sync-direct" data-sync-code="${item.code}" style="padding: 1px 7px; font-size: 10px; cursor: pointer;">同步 ¥${item.baseQuota}</button>
           </div>
         ` : ""}
 
@@ -228,7 +236,7 @@ function renderDirectList(directList) {
       const code = btn.dataset.syncCode;
       delete customQuotas[code];
       chrome.storage.local.set({ customQuotas }, () => {
-        showToast("✓ 已一键同步为官方最新实时限额");
+        showToast("已同步为官方最新限额");
         render();
       });
     });
@@ -288,7 +296,7 @@ function renderProxyList(proxyList) {
     let quotaText = item.status || "暂停申购";
 
     if (isUnlimited) {
-      quotaBadgeClass = "open";
+      quotaBadgeClass = "unlimited";
       quotaText = "开放 (不限额)";
     } else if (isLimited) {
       quotaBadgeClass = "open";
@@ -296,14 +304,14 @@ function renderProxyList(proxyList) {
     }
 
     const isCClass = item.name.includes("C") || item.name.includes("F");
-    const classBadgeText = isCClass ? "C类(免申购费)" : "A类";
+    const classBadgeText = isCClass ? "C类" : "A类";
 
     return `
       <div class="card-item">
         <div class="item-header">
           <div class="fund-name">
             <span>${item.name}</span>
-            <span class="app-tag">${classBadgeText}</span>
+            <span class="company-tag">${classBadgeText}</span>
           </div>
           <div class="quota-badge ${quotaBadgeClass}">
             ${quotaText}
@@ -311,11 +319,11 @@ function renderProxyList(proxyList) {
         </div>
 
         <div class="item-meta">
-          <span class="code-badge" data-copy-code="${item.code}" title="点击复制代码">
-            #${item.code} 📋
+          <span class="code-btn" data-copy-code="${item.code}" title="点击复制代码">
+            <code>${item.code}</code>
           </span>
-          <span class="status-text" style="color: ${isOpen ? 'var(--emerald)' : 'var(--text-muted)'};">
-            ${isUnlimited ? `起购 ¥${item.minSg || 10} · 额度充足不限大额` : (isLimited ? `起购 ¥${item.minSg || 10} · 每日限购 ¥${item.amount}` : `天天基金代销: ${item.status}`)}
+          <span class="status-text">
+            ${isUnlimited ? `起购 ¥${item.minSg || 10} · 额度充足` : (isLimited ? `起购 ¥${item.minSg || 10} · 单日限额 ¥${item.amount}` : `代销状态: ${item.status}`)}
           </span>
         </div>
       </div>
@@ -567,10 +575,10 @@ function renderMarketView() {
   const isUsTrading = (utcHours >= 14 && utcHours < 21) && now.getUTCDay() >= 1 && now.getUTCDay() <= 5;
 
   if (isUsTrading) {
-    marketStatusPill.innerHTML = `● 美股交易中`;
+    marketStatusPill.innerHTML = `<span class="dot-indicator" style="background:var(--positive)"></span> 交易中`;
     marketStatusPill.className = "market-status-pill trading";
   } else {
-    marketStatusPill.innerHTML = `● 已收盘`;
+    marketStatusPill.innerHTML = `<span class="dot-indicator"></span> 已收盘`;
     marketStatusPill.className = "market-status-pill";
   }
 
@@ -580,7 +588,7 @@ function renderMarketView() {
 // 绘制平滑贝塞尔 SVG 走势图表
 function drawTrendSvg() {
   if (!klineData || klineData.length === 0) {
-    trendSvg.innerHTML = `<text x="206" y="75" text-anchor="middle" fill="#64748b" font-size="12">暂无走势数据</text>`;
+    trendSvg.innerHTML = `<text x="206" y="75" text-anchor="middle" fill="#71717a" font-size="11">暂无走势数据</text>`;
     return;
   }
 
@@ -591,9 +599,9 @@ function drawTrendSvg() {
   const valRange = maxVal - minVal || 1;
 
   const w = 412;
-  const h = 150;
-  const padTop = 18;
-  const padBottom = 22;
+  const h = 145;
+  const padTop = 16;
+  const padBottom = 20;
   const padLeft = 8;
   const padRight = 8;
   const chartW = w - padLeft - padRight;
@@ -609,8 +617,8 @@ function drawTrendSvg() {
   const firstClose = sliceData[0].close;
   const lastClose = sliceData[n - 1].close;
   const isPeriodUp = lastClose >= firstClose;
-  const strokeColor = isPeriodUp ? "#10b981" : "#f43f5e";
-  const stopColor = isPeriodUp ? "#10b981" : "#f43f5e";
+  const strokeColor = isPeriodUp ? "var(--positive)" : "var(--negative)";
+  const stopColor = isPeriodUp ? "#22c55e" : "#f43f5e";
 
   let linePath = `M ${pts[0].x} ${pts[0].y}`;
   for (let i = 1; i < pts.length; i++) {
@@ -630,29 +638,29 @@ function drawTrendSvg() {
   trendSvg.innerHTML = `
     <defs>
       <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${stopColor}" stop-opacity="0.32" />
+        <stop offset="0%" stop-color="${stopColor}" stop-opacity="0.14" />
         <stop offset="100%" stop-color="${stopColor}" stop-opacity="0.0" />
       </linearGradient>
     </defs>
 
-    <!-- 极值水平参考线 -->
-    <line x1="${padLeft}" y1="${maxLineY}" x2="${w - padRight}" y2="${maxLineY}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
-    <text x="${padLeft}" y="${maxLineY - 4}" fill="#94a3b8" font-size="9" font-family="monospace">最高: ${maxVal.toFixed(2)}</text>
+    <!-- 参考线与数值 -->
+    <line x1="${padLeft}" y1="${maxLineY}" x2="${w - padRight}" y2="${maxLineY}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3,3" />
+    <text x="${padLeft}" y="${maxLineY - 4}" fill="#71717a" font-size="9" font-family="monospace">高 ${maxVal.toFixed(2)}</text>
 
-    <line x1="${padLeft}" y1="${minLineY}" x2="${w - padRight}" y2="${minLineY}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
-    <text x="${padLeft}" y="${minLineY + 11}" fill="#94a3b8" font-size="9" font-family="monospace">最低: ${minVal.toFixed(2)}</text>
+    <line x1="${padLeft}" y1="${minLineY}" x2="${w - padRight}" y2="${minLineY}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3,3" />
+    <text x="${padLeft}" y="${minLineY + 11}" fill="#71717a" font-size="9" font-family="monospace">低 ${minVal.toFixed(2)}</text>
 
     <!-- 面积填充与折线 -->
     <path d="${areaPath}" fill="url(#trendGrad)" />
-    <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" />
+    <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="1.5" stroke-linecap="round" />
 
     <!-- 底部首尾日期 -->
-    <text x="${padLeft}" y="${h - 5}" fill="#64748b" font-size="9">${sliceData[0].date}</text>
-    <text x="${w - padRight}" y="${h - 5}" text-anchor="end" fill="#64748b" font-size="9">${sliceData[n - 1].date}</text>
+    <text x="${padLeft}" y="${h - 4}" fill="#52525b" font-size="9">${sliceData[0].date}</text>
+    <text x="${w - padRight}" y="${h - 4}" text-anchor="end" fill="#52525b" font-size="9">${sliceData[n - 1].date}</text>
 
     <!-- 十字准星与数据点 -->
-    <line id="hoverLine" x1="0" y1="${padTop}" x2="0" y2="${areaBottomY}" stroke="rgba(255,255,255,0.4)" stroke-dasharray="2,2" style="display:none;" />
-    <circle id="hoverDot" cx="0" cy="0" r="4" fill="${strokeColor}" stroke="#fff" stroke-width="1.5" style="display:none;" />
+    <line id="hoverLine" x1="0" y1="${padTop}" x2="0" y2="${areaBottomY}" stroke="rgba(255,255,255,0.3)" stroke-dasharray="2,2" style="display:none;" />
+    <circle id="hoverDot" cx="0" cy="0" r="3.5" fill="${strokeColor}" stroke="#fff" stroke-width="1.5" style="display:none;" />
   `;
 
   const hoverLine = document.getElementById("hoverLine");
@@ -686,7 +694,7 @@ function drawTrendSvg() {
       const s = diff >= 0 ? "+" : "";
 
       chartTooltip.style.display = "block";
-      chartTooltip.innerHTML = `<b>${closestPt.data.date}</b>: ${closestPt.data.close.toFixed(2)} (<span style="color:${diff >= 0 ? '#10b981' : '#f43f5e'}">${s}${pct.toFixed(2)}%</span>)`;
+      chartTooltip.innerHTML = `<span>${closestPt.data.date}</span> <span style="font-weight:600;margin-left:4px;">${closestPt.data.close.toFixed(2)}</span> <span style="color:${diff >= 0 ? 'var(--positive)' : 'var(--negative)'};margin-left:4px;">${s}${pct.toFixed(2)}%</span>`;
     }
   };
 
