@@ -143,7 +143,13 @@ async function fetchDirectNotice(item) {
               ID: m[1].replace(/[^0-9]/g, ""),
               customUrl: `https://guba.eastmoney.com${m[1]}`
             };
-            pubDate = new Date().toISOString().slice(0, 10); // 当日/最新
+            const dateMatch = gubaHtml.slice(m.index, m.index + 500).match(/<span class="l5">(\d{2}-\d{2})[\s\S]*?<\/span>/);
+            if (dateMatch) {
+              const year = new Date().getFullYear();
+              pubDate = `${year}-${dateMatch[1]}`;
+            } else {
+              pubDate = new Date().toISOString().slice(0, 10);
+            }
             break;
           }
         }
@@ -290,6 +296,8 @@ async function updateBadge(openCount, proxyTotal, recentDirectCount, unlimitedCo
 
 // 核心抓取与更新调度
 async function fetchAndNotify(shouldNotify = true) {
+  await initRefererRule();
+
   // 并发抓取：直销列表（并发 3）、代销列表（并发 4）
   const [directResults, proxyResults] = await Promise.all([
     mapConcurrent(DIRECT_LIST, 3, fetchDirectNotice),
@@ -368,7 +376,7 @@ function getNext9AM() {
 
 // 配置 Referer 注入规则以解除天天基金防盗链限制
 async function initRefererRule() {
-  if (chrome.declarativeNetRequest) {
+  if (typeof chrome !== "undefined" && chrome.declarativeNetRequest) {
     try {
       await chrome.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: [1001],
@@ -382,8 +390,8 @@ async function initRefererRule() {
             ]
           },
           condition: {
-            urlFilter: "api.fund.eastmoney.com",
-            resourceTypes: ["xmlhttprequest"]
+            urlFilter: "||api.fund.eastmoney.com*",
+            resourceTypes: ["main_frame", "sub_frame", "xmlhttprequest", "other"]
           }
         }]
       });
@@ -392,6 +400,8 @@ async function initRefererRule() {
     }
   }
 }
+// 顶层立即执行一次
+initRefererRule();
 
 // 扩展安装与初始化
 chrome.runtime.onInstalled.addListener(async () => {
