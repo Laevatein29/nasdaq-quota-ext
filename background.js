@@ -10,9 +10,9 @@ const DIRECT_LIST = [
   { code: "000834", noticeCode: "000834", name: "大成纳指100 A/C(直销)", baseQuota: 100, appName: "大成基金App" },
   { code: "018043", noticeCode: "018043", name: "天弘纳指100 A/C(直销)", baseQuota: 100, appName: "天弘基金App" },
   { code: "019441", noticeCode: "019441", name: "万家纳指100 A/C(直销)", baseQuota: 5, appName: "万家基金App" },
-  { code: "040046", noticeCode: "040046", name: "华安纳指100 A(直销)", baseQuota: 100, appName: "华安基金App" },
-  { code: "003722", noticeCode: "003722", name: "易方达纳指100 A(直销)", baseQuota: 100, appName: "易方达App" },
-  { code: "001630", noticeCode: "001630", name: "嘉实纳指100 A(直销)", baseQuota: 100, appName: "嘉实理财App" }
+  { code: "040046", noticeCode: "040046", name: "华安纳指100 A(直销)", baseQuota: 0, appName: "华安基金App" },
+  { code: "003722", noticeCode: "003722", name: "易方达纳指100 A(直销)", baseQuota: 0, appName: "易方达App" },
+  { code: "001630", noticeCode: "001630", name: "嘉实纳指100 A(直销)", baseQuota: 0, appName: "嘉实理财App" }
 ];
 
 // 2. 第三方代销实时限额监控（全市场主流 QDII 纳指100）

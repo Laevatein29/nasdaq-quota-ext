@@ -770,10 +770,12 @@ chrome.storage.local.get(["quotaData", "customQuotas", "settings", "marketData"]
   cachedData = res.quotaData || null;
   customQuotas = res.customQuotas || {};
   // 自动清理万家旧版 200 自定义缓存，同步为最新的 5 元
-  if (customQuotas["019441"] === 200) {
-    delete customQuotas["019441"];
-    chrome.storage.local.set({ customQuotas });
-  }
+  if (customQuotas["019441"] === 200) delete customQuotas["019441"];
+  // 自动清理华安、易方达、嘉实等已暂停或不限额基金的历史 100 残留
+  if (customQuotas["040046"] === 100) delete customQuotas["040046"];
+  if (customQuotas["003722"] === 100) delete customQuotas["003722"];
+  if (customQuotas["001630"] === 100) delete customQuotas["001630"];
+  chrome.storage.local.set({ customQuotas });
   if (res.marketData) {
     marketQuote = res.marketData.quote || null;
     klineData = res.marketData.kline || [];
