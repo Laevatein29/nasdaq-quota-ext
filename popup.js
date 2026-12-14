@@ -769,6 +769,11 @@ refreshBtn.onclick = () => {
 chrome.storage.local.get(["quotaData", "customQuotas", "settings", "marketData"], (res) => {
   cachedData = res.quotaData || null;
   customQuotas = res.customQuotas || {};
+  // 自动清理万家旧版 200 自定义缓存，同步为最新的 5 元
+  if (customQuotas["019441"] === 200) {
+    delete customQuotas["019441"];
+    chrome.storage.local.set({ customQuotas });
+  }
   if (res.marketData) {
     marketQuote = res.marketData.quote || null;
     klineData = res.marketData.kline || [];

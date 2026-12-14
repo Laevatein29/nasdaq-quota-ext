@@ -9,7 +9,7 @@ const DIRECT_LIST = [
   { code: "539001", noticeCode: "539001", name: "建信纳指100 A/C(直销)", baseQuota: 110, appName: "建信基金App" },
   { code: "000834", noticeCode: "000834", name: "大成纳指100 A/C(直销)", baseQuota: 100, appName: "大成基金App" },
   { code: "018043", noticeCode: "018043", name: "天弘纳指100 A/C(直销)", baseQuota: 100, appName: "天弘基金App" },
-  { code: "019441", noticeCode: "019441", name: "万家纳指100 A/C(直销)", baseQuota: 200, appName: "万家基金App" },
+  { code: "019441", noticeCode: "019441", name: "万家纳指100 A/C(直销)", baseQuota: 5, appName: "万家基金App" },
   { code: "040046", noticeCode: "040046", name: "华安纳指100 A(直销)", baseQuota: 100, appName: "华安基金App" },
   { code: "003722", noticeCode: "003722", name: "易方达纳指100 A(直销)", baseQuota: 100, appName: "易方达App" },
   { code: "001630", noticeCode: "001630", name: "嘉实纳指100 A(直销)", baseQuota: 100, appName: "嘉实理财App" }
@@ -146,7 +146,7 @@ async function fetchDirectNotice(item) {
               ID: m[1].replace(/[^0-9]/g, ""),
               customUrl: `https://guba.eastmoney.com${m[1]}`
             };
-            const dateMatch = gubaHtml.slice(m.index, m.index + 500).match(/<span class="l5">(\d{2}-\d{2})[\s\S]*?<\/span>/);
+            const dateMatch = gubaHtml.slice(m.index, m.index + 1200).match(/<span class="l5">(\d{2}-\d{2})[\s\S]*?<\/span>/);
             if (dateMatch) {
               const year = new Date().getFullYear();
               pubDate = `${year}-${dateMatch[1]}`;
