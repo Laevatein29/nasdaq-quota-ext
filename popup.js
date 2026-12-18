@@ -3,13 +3,11 @@
  */
 
 // DOM 元素引用
+const overviewGrandTotal = document.getElementById("overviewGrandTotal");
 const overviewDirectTotal = document.getElementById("overviewDirectTotal");
 const overviewProxyTotal = document.getElementById("overviewProxyTotal");
 const overviewOpenCount = document.getElementById("overviewOpenCount");
-const overviewOpenSub = document.getElementById("overviewOpenSub");
 const overviewRadarStatus = document.getElementById("overviewRadarStatus");
-const overviewRadarSub = document.getElementById("overviewRadarSub");
-const overviewProxySub = document.getElementById("overviewProxySub");
 
 const tabDirect = document.getElementById("tabDirect");
 const tabProxy = document.getElementById("tabProxy");
@@ -116,6 +114,7 @@ function getDirectQuota(item) {
 // 渲染全局概览看板
 function renderOverview() {
   if (!cachedData) {
+    if (overviewGrandTotal) overviewGrandTotal.textContent = "--";
     overviewDirectTotal.textContent = "--";
     overviewProxyTotal.textContent = "--";
     overviewRadarStatus.textContent = "--";
@@ -130,28 +129,28 @@ function renderOverview() {
   const openLimited = proxyList.filter(x => x.amount > 0 && !x.isUnlimited);
   const openUnlimited = proxyList.filter(x => x.isUnlimited);
   const proxyTotal = openLimited.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const grandTotal = directTotal + proxyTotal;
   const totalOpenCount = openLimited.length + openUnlimited.length;
   const recentDirect = directList.filter(x => x.isRecent);
 
+  if (overviewGrandTotal) {
+    overviewGrandTotal.textContent = `¥${grandTotal}`;
+  }
   overviewDirectTotal.textContent = `¥${directTotal}`;
   overviewProxyTotal.textContent = `¥${proxyTotal}`;
-  overviewProxySub.textContent = `${openLimited.length} 只限额渠道`;
 
   if (overviewOpenCount) {
     overviewOpenCount.textContent = `${totalOpenCount} 只`;
-    overviewOpenSub.textContent = `包含 ${openUnlimited.length} 只不限额`;
   }
 
   if (recentDirect.length > 0) {
     overviewRadarStatus.textContent = `${recentDirect.length} 只变动`;
-    overviewRadarStatus.style.color = "var(--warning)";
-    overviewRadarSub.textContent = "7日内有新公告";
+    overviewRadarStatus.className = "chip-val alert";
     directBadge.textContent = `${recentDirect.length} 变动`;
     directBadge.className = "segment-badge alert";
   } else {
     overviewRadarStatus.textContent = "平稳";
-    overviewRadarStatus.style.color = "var(--text-primary)";
-    overviewRadarSub.textContent = "近期无调整";
+    overviewRadarStatus.className = "chip-val";
     directBadge.textContent = `${directList.length}`;
     directBadge.className = "segment-badge";
   }
@@ -186,44 +185,44 @@ function renderDirectList(directList) {
   listEl.innerHTML = list.map(item => {
     const quota = getDirectQuota(item);
     const isCustom = customQuotas[item.code] !== undefined && customQuotas[item.code] !== item.baseQuota;
+    const isZero = Number(quota) === 0;
     const noticeUrl = item.noticeUrl || `https://fund.eastmoney.com/${item.code}.html`;
     const hasNoticeConflict = item.isRecent && isCustom;
 
     return `
-      <div class="card-item">
-        <div class="item-header">
-          <div class="fund-name">
-            <span>${item.name}</span>
-            ${item.appName ? `<span class="company-tag">${item.appName}</span>` : ""}
+      <div class="fund-row">
+        <div class="fund-row-main">
+          <div class="fund-info">
+            <div class="fund-name-wrap">
+              <span class="fund-name">${item.name}</span>
+              ${item.appName ? `<span class="tag-pill">${item.appName}</span>` : ""}
+            </div>
+            <div class="fund-sub">
+              <button class="code-btn" data-copy-code="${item.code}"><code>${item.code}</code></button>
+              <span class="sub-sep">/</span>
+              <span>${item.isRecent ? '<span style="color:var(--warning)">近期公告</span>' : (item.publishDate !== '-' ? item.publishDate : '额度平稳')}</span>
+            </div>
           </div>
-          <div class="quota-badge open direct-editable" data-edit-code="${item.code}" title="点击调整额度">
-            <span>¥${quota} /日</span>
-            ${isCustom ? `<span class="edit-hint">(自定)</span>` : ""}
+          <div class="quota-box" data-edit-code="${item.code}" title="点击调整额度">
+            <div class="quota-val ${isZero ? 'dim' : 'open'}">
+              ${isZero ? '暂停申购' : `¥${quota}`}
+            </div>
+            <div class="quota-sub">${isCustom ? '自定' : '/ 日'}</div>
           </div>
-        </div>
-
-        <div class="item-meta">
-          <span class="code-btn" data-copy-code="${item.code}" title="点击复制代码">
-            <code>${item.code}</code>
-          </span>
-          <span class="status-text ${item.isRecent ? 'alert' : ''}">
-            <span class="dot-indicator ${item.isRecent ? 'active' : ''}"></span>
-            <span>${item.isRecent ? `${item.daysAgoText || "近期"}新公告` : (item.publishDate !== "-" ? item.publishDate : "近期无调整")}</span>
-          </span>
         </div>
 
         ${hasNoticeConflict ? `
-          <div style="margin-top: 6px; padding: 4px 8px; background: var(--warning-dim); border: 1px dashed rgba(245, 158, 11, 0.35); border-radius: 4px; font-size: 11px; color: var(--warning); display: flex; justify-content: space-between; align-items: center;">
-            <span>官方最新限额为 ¥${item.baseQuota}（当前仍为你锁定的 ¥${quota}）</span>
+          <div class="conflict-alert">
+            <span>官方更新为 ¥${item.baseQuota}（当前设定 ¥${quota}）</span>
             <button class="pill active btn-sync-direct" data-sync-code="${item.code}" style="padding: 1px 7px; font-size: 10px; cursor: pointer;">同步 ¥${item.baseQuota}</button>
           </div>
         ` : ""}
 
-        <div class="notice-box">
+        <div class="notice-line">
           <a class="notice-link" href="${noticeUrl}" target="_blank" title="${item.latestTitle}">
             ${item.latestTitle}
           </a>
-          <span class="notice-date">${item.daysAgoText || item.publishDate || ""}</span>
+          <span class="notice-time">${item.daysAgoText || item.publishDate || ""}</span>
         </div>
       </div>
     `;
@@ -290,41 +289,45 @@ function renderProxyList(proxyList) {
   listEl.innerHTML = list.map(item => {
     const isUnlimited = item.isUnlimited;
     const isLimited = item.amount > 0 && !item.isUnlimited;
-    const isOpen = isLimited || isUnlimited;
+    const isClosed = !isLimited && !isUnlimited;
 
-    let quotaBadgeClass = "closed";
-    let quotaText = item.status || "暂停申购";
+    let quotaValClass = "closed";
+    let quotaValText = item.status || "暂停申购";
+    let quotaSubText = "代销暂停";
 
     if (isUnlimited) {
-      quotaBadgeClass = "unlimited";
-      quotaText = "开放 (不限额)";
+      quotaValClass = "unlimited";
+      quotaValText = "开放 (不限额)";
+      quotaSubText = `起购 ¥${item.minSg || 10}`;
     } else if (isLimited) {
-      quotaBadgeClass = "open";
-      quotaText = `¥${item.amount} /日`;
+      quotaValClass = "open";
+      quotaValText = `¥${item.amount}`;
+      quotaSubText = `/ 日 · 起购 ¥${item.minSg || 10}`;
     }
 
     const isCClass = item.name.includes("C") || item.name.includes("F");
     const classBadgeText = isCClass ? "C类" : "A类";
 
     return `
-      <div class="card-item">
-        <div class="item-header">
-          <div class="fund-name">
-            <span>${item.name}</span>
-            <span class="company-tag">${classBadgeText}</span>
+      <div class="fund-row">
+        <div class="fund-row-main">
+          <div class="fund-info">
+            <div class="fund-name-wrap">
+              <span class="fund-name">${item.name}</span>
+              <span class="tag-pill">${classBadgeText}</span>
+            </div>
+            <div class="fund-sub">
+              <button class="code-btn" data-copy-code="${item.code}"><code>${item.code}</code></button>
+              <span class="sub-sep">/</span>
+              <span>天天基金代销</span>
+            </div>
           </div>
-          <div class="quota-badge ${quotaBadgeClass}">
-            ${quotaText}
+          <div class="quota-box">
+            <div class="quota-val ${quotaValClass}">
+              ${quotaValText}
+            </div>
+            <div class="quota-sub">${quotaSubText}</div>
           </div>
-        </div>
-
-        <div class="item-meta">
-          <span class="code-btn" data-copy-code="${item.code}" title="点击复制代码">
-            <code>${item.code}</code>
-          </span>
-          <span class="status-text">
-            ${isUnlimited ? `起购 ¥${item.minSg || 10} · 额度充足` : (isLimited ? `起购 ¥${item.minSg || 10} · 单日限额 ¥${item.amount}` : `代销状态: ${item.status}`)}
-          </span>
         </div>
       </div>
     `;
